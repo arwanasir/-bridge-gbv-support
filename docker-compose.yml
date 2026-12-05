@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: quiet-compass-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: compass
+      POSTGRES_PASSWORD: compass_dev_pw
+      POSTGRES_DB: compass
+    ports:
+      - "5433:5432"
+    volumes:
+      - compass_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U compass -d compass"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  compass_pgdata:

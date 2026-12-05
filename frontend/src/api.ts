@@ -59,3 +59,23 @@ export function getDashboardStats(pin: string): Promise<DashboardStats> {
 export function updateStatus(pin: string, code: string, status: Status): Promise<{ code: string; status: Status }> {
   return request(`/api/dashboard/requests/${encodeURIComponent(code)}`, { method: 'PATCH', body: JSON.stringify({ status }) }, pin)
 }
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+// Private chat: the whole conversation is sent each time and nothing is kept by the server.
+export function sendChat(
+  lang: string,
+  messages: ChatMessage[],
+  signal: AbortSignal
+): Promise<{ reply: string; danger: boolean; contacts?: { kind: string; number: string }[]; ai: boolean }> {
+  return request('/api/chat', { method: 'POST', body: JSON.stringify({ lang, messages: messages.slice(-24) }), signal })
+}
+
+export function chatStatus(): Promise<boolean> {
+  return request<{ ai: boolean }>('/api/chat/status')
+    .then((r) => r.ai)
+    .catch(() => false)
+}

@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { ApiError, getProgress } from '../api'
-import LanguageSwitcher from '../components/LanguageSwitcher'
+import BackButton from '../components/BackButton'
 import LeaveButton from '../components/LeaveButton'
 import { formatDate, useI18n } from '../i18n'
 import { STATUSES } from '../types'
 import type { RequestProgress } from '../types'
 
-export default function Status() {
+export default function Status({ initialCode = '', onBack }: { initialCode?: string; onBack: () => void }) {
   const { t, locale } = useI18n()
-  const [params] = useSearchParams()
-  const [code, setCode] = useState(params.get('code') ?? '')
+  const [code, setCode] = useState(initialCode)
   const [result, setResult] = useState<RequestProgress | null>(null)
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -34,8 +32,7 @@ export default function Status() {
   }, [])
 
   useEffect(() => {
-    const initial = params.get('code')
-    if (initial) void check(initial)
+    if (initialCode) void check(initialCode)
     // only on first load
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -44,11 +41,8 @@ export default function Status() {
 
   return (
     <div className="page status-page">
-      <header className="compass-top">
-        <strong className="compass-name">Compass</strong>
-        <LanguageSwitcher />
-      </header>
       <LeaveButton />
+      <BackButton onClick={onBack} />
 
       <main className="status-main">
         <h1>{t('status.title')}</h1>

@@ -1,0 +1,19 @@
+{
+  "en": {
+    "chat.ai_note": "chat.ai_note.wav",
+    "chat.hello": "chat.hello.wav",
+    "chat.p1": "chat.p1.wav",
+    "chat.p2": "chat.p2.wav",
+    "chat.p3": "chat.p3.wav",
+    "chat.safe_q": "chat.safe_q.wav",
+    "contact.intro": "contact.intro.wav",
+    "danger.title": "danger.title.wav",
+    "done.hint": "done.hint.wav",
+    "done.title": "done.title.wav",
+    "needs.sub": "needs.sub.wav",
+    "needs.title": "needs.title.wav",
+    "plan.intro": "plan.intro.wav",
+    "unsafe.body": "unsafe.body.wav",
+    "unsafe.title": "unsafe.title.wav"
+  }
+}

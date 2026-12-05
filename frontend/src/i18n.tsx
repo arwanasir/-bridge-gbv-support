@@ -5,9 +5,7 @@ import am from '../../content/locales/am.json'
 import om from '../../content/locales/om.json'
 
 export type Lang = 'en' | 'am' | 'om'
-
-// change to 'am' at the end
-export const DEFAULT_LANG: Lang = 'en'
+export const DEFAULT_LANG: Lang = 'am' // change to 'en' to make English the default
 
 const dictionaries: Record<Lang, Record<string, string>> = { en, am, om }
 

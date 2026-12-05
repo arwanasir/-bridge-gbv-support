@@ -1,12 +1,14 @@
 {
-  "name": "quiet-compass-frontend",
+  "name": "bloom-cycle-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "audio:en": "powershell -ExecutionPolicy Bypass -File scripts/make-audio.ps1 -Lang en",
+    "audio:manifest": "node scripts/audio-manifest.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

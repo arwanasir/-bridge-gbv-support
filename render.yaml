@@ -1,0 +1,27 @@
+# Render Blueprint: one web service (API + website) and one Postgres database.
+# Secrets (ANTHROPIC_API_KEY) are entered in the Render dashboard, never in this file.
+databases:
+  - name: bloom-cycle-db
+    plan: free
+    databaseName: compass
+    user: compass
+
+services:
+  - type: web
+    name: bloom-cycle
+    runtime: node
+    plan: free
+    buildCommand: cd frontend && npm ci --include=dev && npm run build && cd ../backend && npm ci --include=dev
+    startCommand: cd backend && npm run seed && npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bloom-cycle-db
+          property: connectionString
+      - key: PROVIDER_PIN
+        generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false

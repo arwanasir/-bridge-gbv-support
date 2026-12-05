@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import express from 'express';
 import cors from 'cors';
 import { config } from './config';
@@ -38,6 +40,16 @@ async function main() {
   app.use('/api/tts', ttsRouter);
   app.use('/api/requests', requestsRouter);
   app.use('/api/dashboard', dashboardRouter);
+
+  // In production the API also serves the built website, so one address does everything.
+  const dist = path.resolve(__dirname, '../../frontend/dist');
+  if (fs.existsSync(path.join(dist, 'index.html'))) {
+    app.use(express.static(dist, { index: false, maxAge: '1h' }));
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.sendFile(path.join(dist, 'index.html'));
+    });
+  }
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'not found' });

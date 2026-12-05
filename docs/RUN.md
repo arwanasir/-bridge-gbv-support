@@ -1,4 +1,4 @@
-# Quiet Compass: run everything (Arwa)
+# Bloom Cycle: run everything
 
 Tested on Windows with Docker Desktop, Node 24. Ports: database 5433, API 4000, website 5173.
 
@@ -24,7 +24,7 @@ npm run seed:demo
 npm run dev
 ```
 
-Expected: `Seeded 12 services.`, `Demo requests added.`, then `Quiet Compass API running at http://localhost:4000`.
+Expected: `Seeded 12 services.`, `Demo requests added.`, then `Bloom Cycle API running at http://localhost:4000`.
 Leave this terminal open.
 
 Quick check in a second terminal:
@@ -51,7 +51,7 @@ Open the address it prints (normally http://localhost:5173; if that port is busy
 2. Compass opens. Go through: I understand, Yes (safe), Yes or No (danger), pick needs, Done.
 3. Pick a service, choose contact, enter a fake phone like `+251 900 555 000`, tick consent, Send. A code like `QC-1234` appears.
 4. `/dashboard`, PIN `2468`: your request is there. Change its status.
-5. `/status?code=QC-1234` shows the progress and history. Demo codes QC-1001 to QC-1006 also work.
+5. The status screen opens inside the calendar address (`/`) from the "Check progress" button, or after unlocking; there is no `/status` or `/compass` address any more, so the browser history only ever shows the calendar. Demo codes QC-1001 to QC-1006 also work.
 6. Leave quickly (or Escape twice) returns to the calendar.
 
 ## 5. Team access over Wi-Fi
@@ -87,3 +87,16 @@ Restart `npm run dev` afterwards.
 | Website shows the API error text | Backend not running, or wrong `API_TARGET` |
 | Scripts disabled in PowerShell | `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` |
 | No Docker | Use a free Neon database and paste its connection string as `DATABASE_URL` in `backend/.env` |
+
+## 6. New features (how to try them)
+
+- **Listening:** on the first Compass screen press "Turn on listening", accept the headphone warning, then press "Listen" on any screen. It never plays by itself. The button only appears for languages that have recordings (`frontend/public/audio/<lang>/`).
+- **English recordings:** `cd frontend` then `npm run audio:en` (Windows voice), then `npm run audio:manifest`.
+- **Amharic / Afaan Oromoo recordings:** record the 15 sentences listed in `docs/audio-script.md` as `<key>.mp3` (or .wav) into `frontend/public/audio/am/` and `.../om/`, then run `npm run audio:manifest`.
+- **Talking:** on the first Compass screen press "Talk instead of tapping", accept the warning, then press "Press and speak" and say yes/no, the help you need, or a service number (1, 2, 3). Needs Chrome or Edge with microphone permission; Amharic and Afaan Oromoo recognition depends on the phone.
+- **Typed words:** on the "what help do you need" screen type a few words (English, Amharic or Afaan Oromoo). Matching words select help types. Nothing is stored or sent.
+- **Basic phone demo:** open `/ussd` (not linked anywhere on the disguise screen). It is a numbered text menu that creates a real request code.
+- **Shake to leave:** on a phone, shake hard three times. Escape twice and the red button also work.
+- **Private chat:** press "Talk with the guide" on the first Compass screen. With no key it gives simple fixed replies (and danger words show the hotline card). For real AI replies put `ANTHROPIC_API_KEY=...` in `backend/.env` (sign in at the Anthropic Console to create one; never put it in the frontend) and restart the API. Optional `CHAT_MODEL` (default `claude-opus-5-5`). The key is read only from that variable. Go back, reload or Leave quickly and the conversation is gone.
+- **Spoken replies in Amharic / Afaan Oromoo:** a "Listen" button appears under each reply when a voice exists. Edge on Windows has an Amharic voice; Afaan Oromoo rarely has one. For both, run the local speech service in `tts/` (see `tts/README.md`) next to the API.
+- **Default language:** Amharic. To make English the default change `DEFAULT_LANG` in `frontend/src/i18n.tsx`.

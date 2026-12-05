@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { createRequest, getServices } from '../api'
-import LanguageSwitcher from '../components/LanguageSwitcher'
+import BackButton from '../components/BackButton'
 import LeaveButton from '../components/LeaveButton'
+import ListenButton from '../components/ListenButton'
+import SpeakButton from '../components/SpeakButton'
 import { pick, useI18n } from '../i18n'
+import { loadManifest } from '../lib/audio'
+import type { AudioManifest } from '../lib/audio'
+import { matchNeeds, matchNumber, matchYesNo } from '../lib/keywords'
+import { speechSupported } from '../lib/speech'
 import { NEEDS } from '../types'
 import type { ContactMethod, ContactTime, Need, Service, Urgency } from '../types'
 
@@ -28,15 +33,30 @@ const HOTLINES = [
   { key: 'hotline.trafficking', number: '8797' },
 ]
 
-const INITIAL: Bubble[] = ['chat.hello', 'chat.ai_note', 'chat.p1', 'chat.p2', 'chat.p3'].map((k) => ({
-  from: 'bot',
-  keys: [k],
-}))
+// What the speaker button reads on each screen.
+const STEP_AUDIO: Record<Step, string[]> = {
+  intro: ['chat.hello', 'chat.ai_note', 'chat.p1', 'chat.p2', 'chat.p3'],
+  safe: ['chat.safe_q'],
+  unsafe: ['unsafe.title', 'unsafe.body'],
+  danger: ['danger.title'],
+  needs: ['needs.title', 'needs.sub'],
+  plan: ['plan.intro'],
+  contact: ['contact.intro'],
+  done: ['done.title', 'done.hint'],
+}
 
-export default function Compass() {
+const STEP_ORDER: Step[] = ['intro', 'safe', 'danger', 'needs', 'plan', 'contact', 'done']
+
+export default function Compass({
+  onOpenStatus,
+  onExit,
+}: {
+  onOpenStatus: (code: string) => void
+  onExit: () => void
+}) {
   const { t, lang } = useI18n()
-  const [step, setStep] = useState<Step>('intro')
-  const [bubbles, setBubbles] = useState<Bubble[]>(INITIAL)
+  const [step, setStep] = useState<Step>('safe')
+  const [bubbles, setBubbles] = useState<Bubble[]>([{ from: 'bot', keys: ['chat.safe_q'] }])
   const [urgency, setUrgency] = useState<Urgency>('normal')
   const [needs, setNeeds] = useState<Need[]>([])
   const [services, setServices] = useState<Service[] | null>(null)
@@ -51,10 +71,23 @@ export default function Compass() {
   const [code, setCode] = useState('')
   const [copied, setCopied] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const [listenOn, setListenOn] = useState(false)
+  const [listenWarn, setListenWarn] = useState(false)
+  const [manifest, setManifest] = useState<AudioManifest>({})
+  const [typed, setTyped] = useState('')
+  const [typedMsg, setTypedMsg] = useState('')
+  const [voiceOn, setVoiceOn] = useState(false)
+  const [voiceWarn, setVoiceWarn] = useState(false)
+  const [spokenMiss, setSpokenMiss] = useState(false)
+  const canSpeak = speechSupported()
 
   useEffect(() => {
     document.title = t('disguise.title')
   }, [t])
+
+  useEffect(() => {
+    void loadManifest().then(setManifest)
+  }, [])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -77,13 +110,24 @@ export default function Compass() {
     }
   }, [step, needs])
 
-  function add(...next: Bubble[]) {
-    setBubbles((prev) => [...prev, ...next])
+  // One snapshot per screen, so Back returns to exactly where she was.
+  const trail = useRef<{ step: Step; bubbles: Bubble[]; needs: Need[]; urgency: Urgency; service: Service | null }[]>([])
+
+  function goBack() {
+    const prev = trail.current.pop()
+    if (!prev) return onExit()
+    setStep(prev.step)
+    setBubbles(prev.bubbles)
+    setNeeds(prev.needs)
+    setUrgency(prev.urgency)
+    setService(prev.service)
+    setTypedMsg('')
+    setSpokenMiss(false)
   }
 
-  function understand() {
-    add({ from: 'me', keys: ['common.understand'] }, { from: 'bot', keys: ['chat.safe_q'] })
-    setStep('safe')
+  function add(...next: Bubble[]) {
+    trail.current.push({ step, bubbles, needs, urgency, service })
+    setBubbles((prev) => [...prev, ...next])
   }
 
   function answerSafe(safe: boolean) {
@@ -107,6 +151,40 @@ export default function Compass() {
     next.push({ from: 'bot', keys: ['needs.title', 'needs.sub'] })
     add(...next)
     setStep('needs')
+  }
+
+  function findFromText() {
+    const found = matchNeeds(typed)
+    if (found.length === 0) {
+      setTypedMsg('typed.nomatch')
+      return
+    }
+    setNeeds(found)
+    setTypedMsg('typed.found')
+    setTyped('') // the typed words are not kept
+  }
+
+  // Answers said out loud do the same as tapping the buttons.
+  function handleSpoken(text: string) {
+    setSpokenMiss(false)
+    const yn = matchYesNo(text)
+    if (step === 'safe' && yn) return answerSafe(yn === 'yes')
+    if (step === 'danger' && yn) return answerDanger(yn === 'yes')
+    if (step === 'needs') {
+      const found = matchNeeds(text)
+      if (found.length > 0) {
+        setNeeds((prev) => [...new Set([...prev, ...found])])
+        setTypedMsg('typed.found')
+        return
+      }
+      if (yn === 'yes' && needs.length > 0) return needsDone()
+    }
+    if (step === 'plan' && services) {
+      const n = matchNumber(text)
+      const chosen = n ? services[n - 1] : undefined
+      if (chosen) return chooseService(chosen)
+    }
+    setSpokenMiss(true)
   }
 
   function toggleNeed(n: Need) {
@@ -166,11 +244,13 @@ export default function Compass() {
 
   return (
     <div className="page compass-page">
-      <header className="compass-top">
-        <strong className="compass-name">Compass</strong>
-        <LanguageSwitcher />
-      </header>
       <LeaveButton />
+      {step !== 'done' && <BackButton onClick={goBack} />}
+      {(
+        <div className="progress" aria-hidden="true">
+          <i style={{ width: `${(Math.max(1, STEP_ORDER.indexOf(step)) / (STEP_ORDER.length - 1)) * 100}%` }} />
+        </div>
+      )}
 
       <main className="chat">
         {bubbles.map((b, i) =>
@@ -190,17 +270,63 @@ export default function Compass() {
         )}
 
         <div className="controls">
-          {step === 'intro' && (
-            <button type="button" className="big-btn primary" onClick={understand}>
-              {t('common.understand')}
-            </button>
+          {listenOn && <ListenButton keys={STEP_AUDIO[step]} manifest={manifest} />}
+          {voiceOn && step !== 'unsafe' && step !== 'contact' && step !== 'done' && (
+            <>
+              <SpeakButton onText={handleSpoken} resetKey={step} />
+              {spokenMiss && <p className="error">{t('speak.nomatch')}</p>}
+            </>
           )}
 
           {step === 'safe' && (
-            <div className="btn-row">
+            <>
+              {listenWarn && !listenOn && (
+                <div className="alert-box listen-warn">
+                  <p>🎧 {t('listen.warning')}</p>
+                  <button
+                    type="button"
+                    className="big-btn primary"
+                    onClick={() => {
+                      setListenOn(true)
+                      setListenWarn(false)
+                    }}
+                  >
+                    {t('listen.continue')}
+                  </button>
+                </div>
+              )}
+              {voiceWarn && !voiceOn && (
+                <div className="alert-box listen-warn">
+                  <p>🎤 {t('speak.warning')}</p>
+                  <button
+                    type="button"
+                    className="big-btn primary"
+                    onClick={() => {
+                      setVoiceOn(true)
+                      setVoiceWarn(false)
+                    }}
+                  >
+                    {t('speak.continue')}
+                  </button>
+                </div>
+              )}
+              <div className="chip-row">
+                {!listenOn && !listenWarn && (
+                  <button type="button" className="chip-btn" onClick={() => setListenWarn(true)}>
+                    🎧 {t('listen.enable')}
+                  </button>
+                )}
+                {canSpeak && !voiceOn && !voiceWarn && (
+                  <button type="button" className="chip-btn" onClick={() => setVoiceWarn(true)}>
+                    🎤 {t('speak.enable')}
+                  </button>
+                )}
+              </div>
+              <div className="btn-row">
               <button type="button" className="big-btn primary" onClick={() => answerSafe(true)}>{t('common.yes')}</button>
               <button type="button" className="big-btn" onClick={() => answerSafe(false)}>{t('common.no')}</button>
-            </div>
+              </div>
+            </>
           )}
 
           {step === 'danger' && (
@@ -212,6 +338,27 @@ export default function Compass() {
 
           {step === 'needs' && (
             <>
+              <form
+                className="typed-form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  findFromText()
+                }}
+              >
+                <label className="field">
+                  <span>{t('typed.label')}</span>
+                  <input
+                    value={typed}
+                    autoComplete="off"
+                    onChange={(e) => setTyped(e.target.value)}
+                    placeholder={t('typed.placeholder')}
+                  />
+                </label>
+                <button type="submit" className="big-btn" disabled={!typed.trim()}>
+                  {t('typed.go')}
+                </button>
+                {typedMsg && <p className={typedMsg === 'typed.found' ? 'muted' : 'error'}>{t(typedMsg)}</p>}
+              </form>
               <div className="need-grid">
                 {NEEDS.map((n) => (
                   <button
@@ -323,9 +470,9 @@ export default function Compass() {
                 {copied ? t('done.copied') : t('done.copy')}
               </button>
               <p>{t('done.hint')}</p>
-              <Link className="big-btn primary link-btn" to={`/status?code=${encodeURIComponent(code)}`}>
+              <button type="button" className="big-btn primary link-btn" onClick={() => onOpenStatus(code)}>
                 {t('done.status_link')}
-              </Link>
+              </button>
               <p className="muted">{t('done.leave_tip')}</p>
             </div>
           )}
